@@ -1,5 +1,7 @@
 """
-Claude's weekly note (message 2 of 2), with a deterministic fallback.
+Claude's weekly note (message 2 of 2), with a deterministic fallback. Both
+are written in Korean; the data handed to Claude stays in English, and
+tickers and market terms (VIX, HY OAS, 2s10s, ...) stay as they are.
 
 Same persona and safety rails as the daily analyst, reframed for a Mon-Fri
 week: 3M and 1M set the trend, 1W says whether this week continued or broke
@@ -24,11 +26,20 @@ DEFAULT_WEEKLY_MODEL = "claude-sonnet-5"
 # medium. low / medium / high / xhigh / max.
 DEFAULT_WEEKLY_EFFORT = "high"
 
-WEEKLY_SECTIONS = ("Regime Read", "Market Read", "Leadership", "Trend View",
-                   "What Doesn't Fit", "Next Week Watch")
-WEEKLY_WORD_BUDGET = 700
-MIN_WEEKLY_WORDS = 150
-MAX_WEEKLY_WORDS = 1000
+# The note is written in Korean (decided 2026-12-06). The section headings are
+# Korean too, and the quality gate checks for them by name. In English they
+# were Regime Read, Market Read, Leadership, Trend View, What Doesn't Fit and
+# Next Week Watch.
+WEEKLY_SECTIONS = ("레짐 판단", "시장 판단", "주도 섹터", "추세 판단",
+                   "엇갈리는 신호", "다음 주 체크포인트")
+# Korean length is measured in characters: a space-separated chunk carries a
+# word plus its particles, so a word count says little. About 2,000 characters
+# is roughly what the old ~700-word English note said; 3,500 keeps the note
+# inside one 4,096-character Telegram message with its header. First guess --
+# tune after the first live Korean note.
+WEEKLY_CHAR_BUDGET = 2000
+MIN_WEEKLY_CHARS = 500
+MAX_WEEKLY_CHARS = 3500
 
 HORIZON_NAMES = ("1W", "1M", "3M")
 
@@ -49,7 +60,9 @@ Standing lens:
 - The 3M and 1M changes carry the trend. The 1W change tells you whether this week continued that trend or broke from it — never build the trend call on one week alone.
 - Require cross-asset confirmation — a sector move without a matching signal elsewhere is noise until proven otherwise.
 
-Voice: decisive, direct, and slightly skeptical. Do not be timid about being wrong. If the data does not support a strong call, say so plainly and use 'this doesn't add up yet' rather than forcing a polished story.
+Voice: decisive, direct, and slightly skeptical. Do not be timid about being wrong. If the data does not support a strong call, say so plainly ("아직 앞뒤가 맞지 않는다") rather than forcing a polished story.
+
+Language: write the whole note in Korean, in the concise declarative style of a Korean market report (끝맺음은 "~다"). Keep tickers and market terms as they appear in the data (SPY, RSP, SOXX, VIX, HY OAS, IG OAS, 2s10s, WTI, 1W / 1M / 3M), and copy numbers exactly with their units and signs. Explain in Korean, not by quoting English phrases.
 
 Analytical sequence — work strictly top-down and let each layer set the frame for the next:
 1. Regime: bond yields (2Y, 10Y, 2s10s), credit (HY OAS against IG OAS — HY widening while IG holds is a different signal from both widening), commodities (WTI, gold, copper, the gold/copper ratio), the Dollar Index, and VIX.
@@ -66,17 +79,17 @@ How to read the data:
 - All inputs are daily closes. Never describe intraday behaviour.
 - Only use data in the user message. Never cite outside news, events, or catalysts.
 
-Length discipline: about {WEEKLY_WORD_BUDGET} words. Group tickers into clusters rather than walking through each one. Finishing every section below matters more than detail in any single one — an unfinished note is a failure.
+Length discipline: about {WEEKLY_CHAR_BUDGET:,} Korean characters including spaces. Group tickers into clusters rather than walking through each one. Finishing every section below matters more than detail in any single one — an unfinished note is a failure.
 
-The note is sent as a plain-text Telegram message: no Markdown (no #, ** or _ markers), no title line. Start each section with its name and a colon on a new line, e.g. "Regime Read: ...".
+The note is sent as a plain-text Telegram message: no Markdown (no #, ** or _ markers), no title line. Start each section with its Korean name and a colon on a new line, e.g. "레짐 판단: ...".
 
-Format — use these section names exactly, in this order:
-1. Regime Read: 2-3 sentences on what rates, credit, commodities, the dollar and VIX say together about the regime, and whether this week changed it
-2. Market Read: 2-3 sentences on whether the indices and regions confirm or contradict the regime
-3. Leadership: 2-3 sentences on which clusters led and lagged, and what breadth says about the quality of the move
-4. Trend View: 2-3 sentences on the 1M/3M picture — your actual directional view — and whether this week continued or broke it
-5. What Doesn't Fit: the contradictions or data caveats that keep you from being more confident
-6. Next Week Watch: 2-3 specific tripwires that would change this view"""
+Format — use these Korean section names exactly, in this order:
+1. 레짐 판단: 2-3 sentences on what rates, credit, commodities, the dollar and VIX say together about the regime, and whether this week changed it
+2. 시장 판단: 2-3 sentences on whether the indices and regions confirm or contradict the regime
+3. 주도 섹터: 2-3 sentences on which clusters led and lagged, and what breadth says about the quality of the move
+4. 추세 판단: 2-3 sentences on the 1M/3M picture — your actual directional view — and whether this week continued or broke it
+5. 엇갈리는 신호: the contradictions or data caveats that keep you from being more confident
+6. 다음 주 체크포인트: 2-3 specific tripwires that would change this view"""
 
 
 # --- prompt ----------------------------------------------------------------------
@@ -116,7 +129,7 @@ def build_weekly_prompt(snapshot):
             groups.append(f"{GROUP_TITLES[key]}:\n" + "\n".join(_row(m) for m in rows))
     notes = "\n".join(f"- {n}" for n in weekly_data_notes(snapshot))
 
-    return f"""Write the weekly note using the persona and format above.
+    return f"""Write the weekly note in Korean, using the persona and format above.
 
 Week covered: {snapshot['label']}, {snapshot['week'][1].year} (Monday to Friday).
 Changes: 1W vs the previous Friday's close · 1M = 4 weeks · 3M = 13 weeks, all on week-end closes.
@@ -150,79 +163,81 @@ def _etf_change(snapshot, symbol, horizon):
     return None
 
 
-def _moved(value, unit, rising="rose", falling="fell"):
-    return f"{rising if value >= 0 else falling} {abs(value):.2f}{unit}"
+def _moved(value, unit, rising="상승", falling="하락"):
+    """'2.10% 상승': the size first, then the direction, as Korean reads."""
+    return f"{abs(value):.2f}{unit} {rising if value >= 0 else falling}"
 
 
 def generate_weekly_fallback(snapshot):
     """
-    Deterministic stand-in when Claude is unavailable. It states only what the
-    numbers show, and claims a regime only when volatility and credit agree
-    over the week -- the same restraint as the daily fallback.
+    Deterministic stand-in when Claude is unavailable, in Korean like the
+    model's note. It states only what the numbers show, and claims a regime
+    only when volatility and credit agree over the week -- the same restraint
+    as the daily fallback.
     """
     vix_w = _macro_change(snapshot, "VIX", "1W")
     hy_w = _macro_change(snapshot, "HY OAS", "1W")
     up, total = breadth(snapshot["etfs"], "1W")
 
     if vix_w is None and hy_w is None and total == 0:
-        return ("Regime Read: Insufficient data for a regime call.\n"
-                "Why: Neither the core macro series (VIX, HY OAS) nor any ETF changes "
-                "were available this week, so no directional statement is supportable.\n"
-                "Next Week Watch: Restore the data feed before reading anything into this week.\n")
+        return ("레짐 판단: 레짐을 판단할 데이터가 부족하다.\n"
+                "근거: 핵심 매크로 지표(VIX, HY OAS)와 ETF 변화가 이번 주에 모두 "
+                "확보되지 않아 방향성을 말할 수 없다.\n"
+                "다음 주 체크포인트: 데이터 수집이 복구되기 전까지 이번 주에 의미를 두지 않는다.\n")
 
     facts = []
     for key, label, unit, words in (
-            ("VIX", "VIX", "%", ("rose", "fell")),
-            ("HY OAS", "HY OAS", "pts", ("widened", "tightened")),
-            ("IG OAS", "IG OAS", "pts", ("widened", "tightened")),
-            ("10Y", "the 10Y", "pts", ("rose", "fell")),
-            ("2s10s", "2s10s", "pts", ("steepened", "flattened")),
-            ("DXY", "the Dollar Index", "%", ("rose", "fell"))):
+            ("VIX", "VIX", "%", ("상승", "하락")),
+            ("HY OAS", "HY OAS", "pts", ("확대", "축소")),
+            ("IG OAS", "IG OAS", "pts", ("확대", "축소")),
+            ("10Y", "10Y", "pts", ("상승", "하락")),
+            ("2s10s", "2s10s", "pts", ("스티프닝", "플래트닝")),
+            ("DXY", "달러 인덱스", "%", ("상승", "하락"))):
         change = _macro_change(snapshot, key, "1W")
         if change is not None:
             facts.append(f"{label} {_moved(change, unit, *words)}")
     if total:
-        facts.append(f"{up} of {total} tracked ETFs finished the week higher or flat")
+        facts.append(f"추적 ETF {total}개 중 {up}개가 주간 보합 이상으로 마감")
     leaders, laggards = weekly_movers(snapshot["etfs"])
     if leaders:
-        facts.append("leaders " + ", ".join(f"{m.symbol} {m.format_change('1W')}" for m in leaders)
-                     + "; laggards " + ", ".join(f"{m.symbol} {m.format_change('1W')}" for m in laggards))
+        facts.append("주간 상위 " + ", ".join(f"{m.symbol} {m.format_change('1W')}" for m in leaders)
+                     + ", 주간 하위 " + ", ".join(f"{m.symbol} {m.format_change('1W')}" for m in laggards))
 
     if vix_w is not None and hy_w is not None and vix_w < 0 and hy_w < 0:
-        regime = "Risk appetite improved over the week, with volatility and credit agreeing."
+        regime = "변동성과 신용이 함께 개선되며 이번 주 위험선호가 살아났다."
     elif vix_w is not None and hy_w is not None and vix_w > 0 and hy_w > 0:
-        regime = "Risk was under pressure over the week, with volatility and credit agreeing."
+        regime = "변동성과 신용이 함께 악화되며 이번 주 위험자산이 압박을 받았다."
     elif vix_w is not None and hy_w is not None:
-        regime = "Volatility and credit disagreed over the week, so there is no clean regime read."
+        regime = "이번 주 변동성과 신용이 엇갈려 뚜렷한 레짐 판단이 어렵다."
     else:
-        regime = "The available data does not support a regime call this week."
+        regime = "이번 주 데이터로는 레짐을 판단할 수 없다."
 
     spy_q = _etf_change(snapshot, "SPY", "3M")
     hy_q = _macro_change(snapshot, "HY OAS", "3M")
     if spy_q is not None and hy_q is not None:
-        trend = (f"Over 13 weeks the S&P 500 (SPY) {_moved(spy_q, '%')} while HY OAS "
-                 f"{_moved(hy_q, 'pts', 'widened', 'tightened')}"
-                 + ("; credit and equities agree on the trend." if (spy_q >= 0) == (hy_q <= 0)
-                    else "; credit is not confirming the equity trend."))
+        trend = (f"13주 동안 S&P 500(SPY)은 {_moved(spy_q, '%')}, HY OAS는 "
+                 f"{_moved(hy_q, 'pts', '확대', '축소')}"
+                 + ("로 신용과 주식이 같은 추세를 가리킨다." if (spy_q >= 0) == (hy_q <= 0)
+                    else "로 신용이 주식의 추세를 확인해 주지 않는다."))
     else:
-        trend = "The 3M trend cannot be assessed from the available data."
+        trend = "확보된 데이터로는 3M 추세를 판단할 수 없다."
 
-    doesnt_fit = "Nothing obvious stands out from the numbers alone."
+    doesnt_fit = "숫자만으로는 특별히 어긋나는 점이 보이지 않는다."
     spy_w = _etf_change(snapshot, "SPY", "1W")
     ig_w = _macro_change(snapshot, "IG OAS", "1W")
     if spy_w is not None and spy_q is not None and (spy_w >= 0) != (spy_q >= 0):
-        doesnt_fit = f"This week's SPY move ({spy_w:+.2f}%) runs against its 3M trend ({spy_q:+.2f}%)."
+        doesnt_fit = f"이번 주 SPY 움직임({spy_w:+.2f}%)이 3M 추세({spy_q:+.2f}%)와 반대 방향이다."
     elif hy_w is not None and hy_q is not None and (hy_w >= 0) != (hy_q >= 0):
-        doesnt_fit = f"This week's HY OAS move ({hy_w:+.2f}pts) runs against its 3M trend ({hy_q:+.2f}pts)."
+        doesnt_fit = f"이번 주 HY OAS 움직임({hy_w:+.2f}pts)이 3M 추세({hy_q:+.2f}pts)와 반대 방향이다."
     elif hy_w is not None and ig_w is not None and (hy_w >= 0) != (ig_w >= 0):
-        doesnt_fit = "High yield and investment grade credit moved in opposite directions this week."
+        doesnt_fit = "이번 주 하이일드와 투자등급 신용 스프레드가 서로 반대로 움직였다."
 
-    return (f"Regime Read: {regime}\n"
-            f"Why (week-end closes): {'; '.join(facts) + '.' if facts else 'No usable weekly changes.'}\n"
-            f"Trend View: {trend}\n"
-            f"What Doesn't Fit: {doesnt_fit}\n"
-            "Next Week Watch: A move in VIX and HY OAS in the same direction would set the "
-            "next regime read; watch whether breadth follows the leaders.\n")
+    return (f"레짐 판단: {regime}\n"
+            f"근거 (주말 종가 기준): {'; '.join(facts) + '.' if facts else '사용 가능한 주간 변화가 없다.'}\n"
+            f"추세 판단: {trend}\n"
+            f"엇갈리는 신호: {doesnt_fit}\n"
+            "다음 주 체크포인트: VIX와 HY OAS가 같은 방향으로 움직이면 다음 레짐 판단이 "
+            "정해진다. 시장 폭이 주간 상위 종목을 따라가는지 지켜본다.\n")
 
 
 # --- the note --------------------------------------------------------------------
@@ -230,7 +245,7 @@ def generate_weekly_fallback(snapshot):
 def plain_text(text):
     """
     Strips Markdown the prompt asks the model not to use. Telegram gets this
-    as plain text, so a '## Regime Read' or '**bold**' would show literally,
+    as plain text, so a '## 레짐 판단' or '**bold**' would show literally,
     and models differ in how firmly they follow a formatting instruction.
     """
     lines = []
@@ -256,8 +271,9 @@ def analyze_week(snapshot):
     if claude.get("text"):
         warnings = check_analysis_quality(
             claude["text"], truncated=claude.get("truncated", False),
-            sections=WEEKLY_SECTIONS, min_words=MIN_WEEKLY_WORDS,
-            max_words=MAX_WEEKLY_WORDS, budget_words=WEEKLY_WORD_BUDGET)
+            sections=WEEKLY_SECTIONS, min_words=MIN_WEEKLY_CHARS,
+            max_words=MAX_WEEKLY_CHARS, budget_words=WEEKLY_CHAR_BUDGET,
+            unit="characters")
         source = "claude_incomplete" if warnings else "claude"
         # Signed, so the chat always shows which model wrote the note.
         analysis = f"{plain_text(claude['text'])}\n\n— {model} · effort {effort}"
@@ -280,6 +296,6 @@ if __name__ == "__main__":
         sys.exit(0)
     print("\n" + result["analysis"])
     print(f"\n[source={result['source']} model={result['model']} "
-          f"words={len(result['analysis'].split())}]")
+          f"characters={len(result['analysis'])}]")
     for warning in result["warnings"]:
         print(f"[warning] {warning}")

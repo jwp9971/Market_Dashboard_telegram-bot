@@ -107,6 +107,8 @@ Environment variables: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ANTHROPIC_API_
 
 - **ETF list change (2026-10-21):** added RSP (S&P 500 Equal Weight, Indices group after SPY) and XLP (Consumer Staples, Broad Industry); SOXX moved from Theme to Broad Industry. Groups are now Macro 10 / Broad Industry 7 / Theme 7 = 24. API cost: **no extra Massive calls** (grouped daily returns the whole market per date; still 18 per run); the paused daily bot's Alpaca path makes one call per ETF (24 + 1 probe, far under the free plan's per-minute limit); Yahoo stays one batched call. Message 1 grows by ~150 characters (synthetic snapshot 3,198 → 3,350; one Telegram part, limit 4,096, room for roughly 9 more rows). Tests that pin counts or mover positions were updated with the list.
 
+- **Korean note (2026-12-06):** message 2 (Claude's note and the deterministic fallback) is written in Korean; message 1 (the numbers) and the ⚠️ warning banners stay English. Decisions (user): note only; Korean headings 레짐 판단 / 시장 판단 / 주도 섹터 / 추세 판단 / 엇갈리는 신호 / 다음 주 체크포인트 (`weekly_analyst.WEEKLY_SECTIONS`); Korean fallback; length counted in **characters** — budget ~2,000, flagged under 500 or over 3,500 (`check_analysis_quality(unit="characters")`; the daily note still counts words, output unchanged). The system prompt stays English with a Korean-language instruction ("~다" report style; tickers and terms such as VIX, HY OAS, 2s10s kept as in the data). The character budget is a first guess: **check the first live Korean note's length and tone** (local `python src/weekly_analyst.py`, one Claude call) and tune.
+
 Next: new data and content ideas from the user, one branch and PR per change.
 
 ### Massive data terms — hard rules
@@ -241,7 +243,7 @@ Each stage gets an overview and a user decision before any code.
 
 ### Stage E decisions (2026-09-24)
 
-- **Sections:** Regime Read, Market Read, Leadership, Trend View, What Doesn't Fit, Next Week Watch. About 700 words; gates at 150 / 1,000. The check accepts a curly apostrophe (Doesn’t).
+- **Sections:** Regime Read, Market Read, Leadership, Trend View, What Doesn't Fit, Next Week Watch. About 700 words; gates at 150 / 1,000. The check accepts a curly apostrophe (Doesn’t). **Superseded 2026-12-06 by the Korean note** (see Status).
 - **Model:** `WEEKLY_ANTHROPIC_MODEL` (default `claude-sonnet-5`) and `WEEKLY_ANTHROPIC_EFFORT` (default `high`), separate from the daily settings.
   - The user plans to move to a larger model later. The request shape (adaptive thinking + `output_config.effort`, `max_tokens` 16000, no prefill) is valid on Sonnet 5, Opus 5, Opus 5.5 and Fable 5.1, so that's an env change only.
   - When they switch to Opus 5 / Fable 5.1, **offer Anthropic's server-side refusal `fallbacks`** (beta; see the claude-api skill). They weren't enabled for Sonnet 5.
