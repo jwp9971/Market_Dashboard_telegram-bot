@@ -106,9 +106,14 @@ def _sector_breadth(sector_snapshot, horizon: str = "D/D") -> Tuple[int, int]:
 def check_analysis_quality(text: Optional[str], truncated: bool = False,
                            sections=REQUIRED_SECTIONS, min_words: int = MIN_ANALYSIS_WORDS,
                            max_words: int = MAX_ANALYSIS_WORDS,
-                           budget_words: int = 600) -> List[str]:
+                           budget_words: int = 600, unit: str = "words") -> List[str]:
     """Returns a list of problems with a model-written note. Empty == clean.
-    The defaults are the daily note's; the weekly note passes its own."""
+    The defaults are the daily note's; the weekly note passes its own.
+
+    unit="words" counts space-separated words (English). unit="characters"
+    counts characters, for Korean, where a space-separated chunk holds a word
+    plus its particles and a word count says little about length. The limits
+    are then read in characters."""
     problems: List[str] = []
     if not text or not text.strip():
         return ["Analysis text was empty"]
@@ -116,12 +121,12 @@ def check_analysis_quality(text: Optional[str], truncated: bool = False,
     if truncated:
         problems.append("Model output was cut off by the token limit")
 
-    word_count = len(text.split())
-    if word_count < min_words:
-        problems.append(f"Analysis is unusually short ({word_count} words)")
-    elif word_count > max_words:
+    length = len(text.strip()) if unit == "characters" else len(text.split())
+    if length < min_words:
+        problems.append(f"Analysis is unusually short ({length} {unit})")
+    elif length > max_words:
         problems.append(
-            f"Analysis ran to {word_count} words against a {budget_words}-word budget"
+            f"Analysis ran to {length} {unit} against a {budget_words}-{unit.rstrip('s')} budget"
         )
 
     # Models often write a curly apostrophe ("Doesn’t"); treat it as plain.

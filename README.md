@@ -79,12 +79,15 @@ shortened:
 • Last value before Friday (a holiday, or the source runs a day behind): 10Y, 2Y, 2s10s, HY OAS, IG OAS
 ```
 
-**Message 2, Claude's note.** It runs to about 700 words of plain text in six
-sections: Regime Read, Market Read, Leadership, Trend View, What Doesn't Fit
-and Next Week Watch. The note ends with a line naming the model and effort
-that wrote it. A note under 150 or over 1,000 words, cut off, or missing a
-section is flagged. If Claude declines, fails or is unavailable, the bot sends
-a fixed fallback note instead, with a ⚠️ warning explaining why.
+**Message 2, Claude's note, in Korean.** It runs to about 2,000 characters of
+plain text in six sections: 레짐 판단 (regime), 시장 판단 (market),
+주도 섹터 (leadership), 추세 판단 (trend), 엇갈리는 신호 (what doesn't fit) and
+다음 주 체크포인트 (next week's watch list). Tickers and market terms such as
+VIX, HY OAS and 2s10s stay in English. The note ends with a line naming the
+model and effort that wrote it. A note under 500 or over 3,500 characters,
+cut off, or missing a section is flagged. If Claude declines, fails or is
+unavailable, the bot sends a fixed fallback note instead, also in Korean, with
+a ⚠️ warning explaining why. Message 1, the numbers, stays in English.
 
 ### How a week is measured
 
